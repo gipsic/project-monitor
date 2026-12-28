@@ -9,6 +9,10 @@ Requires an Apple Silicon Mac with macOS 14 or later. The interface is in Englis
 
 ## Install
 
+    brew install --cask gipsic/tap/project-monitor
+
+Or by hand:
+
 1. Download the zip from [Releases](https://github.com/gipsic/project-monitor/releases/latest).
 2. Unzip it and move `Project Monitor.app` to your Applications folder.
 3. Open it. The numbers appear in the menu bar; click them for details.
