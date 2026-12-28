@@ -125,6 +125,7 @@ struct Panel: View {
     @ObservedObject var store: Store
     @AppStorage("sortBy") private var sortBy = SortBy.cpu
     @ObservedObject var space: SpaceStore
+    @ObservedObject var cleaner: CleanStore
     @State var tab = 0
     var spacePreview: (projects: [String], places: [StoragePlace])?
     @AppStorage("showTop") private var showTop = true
@@ -136,10 +137,11 @@ struct Panel: View {
     var scrolls = true
 
     // Written out because older Swift versions make the generated one private.
-    init(store: Store, space: SpaceStore, tab: Int = 0, spacePreview: (projects: [String], places: [StoragePlace])? = nil,
+    init(store: Store, space: SpaceStore, cleaner: CleanStore = CleanStore(), tab: Int = 0, spacePreview: (projects: [String], places: [StoragePlace])? = nil,
          expanded: Set<GroupKey> = [], scrolls: Bool = true) {
         self.store = store
         self.space = space
+        self.cleaner = cleaner
         self.spacePreview = spacePreview
         self.scrolls = scrolls
         _tab = State(initialValue: tab)
@@ -236,7 +238,7 @@ struct Panel: View {
 
     @ViewBuilder private func content(_ s: Snapshot) -> some View {
         if tab == 0 { list(s) } else if tab == 2 { AgentView(snap: s).padding(.trailing, scrolls ? 10 : 0) } else {
-            SpaceView(space: space, running: s.groups.filter { $0.key.kind == .project }.map { $0.key.path }, preview: spacePreview)
+            SpaceView(space: space, cleaner: cleaner, running: s.groups.filter { $0.key.kind == .project }.map { $0.key.path }, preview: spacePreview)
                 .padding(.trailing, scrolls ? 10 : 0)
         }
     }

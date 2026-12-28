@@ -43,11 +43,17 @@ measures Docker, simulators, Xcode, package caches and more, next to the size of
 
 It shows two numbers. **File size** is what Finder and `du` report. **Freeable** is the least you get
 back by deleting the folder. They differ because APFS copies share their blocks: a folder of copies
-can report 54 GB and free almost nothing. The app only measures. It never deletes files.
+can report 54 GB and free almost nothing. 
+
+**Clean** lists the folders in a project that its tools can create again: `node_modules`, `Pods`, `.next`,
+`.gradle`, `target` and similar. A folder is listed only when Git ignores it, it holds no tracked file and
+the file that recreates it, such as `package.json`, is next to it. Build output (`dist`, `build`, `target`)
+is not selected, because it can hold a release you still need. Nothing moves until you press the button,
+and everything goes to the Trash, so the space comes back when you empty it.
 
 macOS asks for permission before the app reads some folders, such as Docker's data or the Desktop.
-Those are only read when you press Measure. The size of other projects is refreshed once a day,
-when you open the panel.
+Those are only read when you press Measure. The size of other projects is refreshed
+when you open the tab.
 
 ## Build
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6
+
+- Clean: move folders that can be recreated, such as `node_modules`, from a project to the Trash
+- Project sizes are measured again when you open the Disk space tab
+
 ## 1.5
 
 - Claude limits show the current pace: a line marks how much of the window has passed

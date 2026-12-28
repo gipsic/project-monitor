@@ -47,8 +47,13 @@ import SwiftUI
         space.preview(Dictionary(uniqueKeysWithValues: sizes.map {
             ("/demo/\($0.0)", FolderSize(total: UInt64($0.1 * Double(gb)), own: UInt64($0.2 * Double(gb)), at: Date()))
         }))
+        let cleaner = CleanStore()
+        func item(_ p: String, _ mb: Double, _ on: Bool) -> CleanItem {
+            CleanItem(path: "/demo/ml-notes/\(p)", size: FolderSize(total: UInt64(mb * 1e6), own: UInt64(mb * 1e6), at: Date()), suggested: on)
+        }
+        cleaner.preview("/demo/ml-notes", [item("web/node_modules", 3100, true), item("ios/Pods", 1200, true), item("web/dist", 640, false)])
         for (tab, file) in [(0, "panel.png"), (2, "agents.png"), (1, "space.png")] {
-            let panel = Panel(store: store, space: space, tab: tab, spacePreview: (["web-shop", "mobile-app", "ml-notes"].map { "/demo/\($0)" }, places),
+            let panel = Panel(store: store, space: space, cleaner: cleaner, tab: tab, spacePreview: (["web-shop", "mobile-app", "ml-notes"].map { "/demo/\($0)" }, places),
                               expanded: [s.groups[0].key], scrolls: false)
             render(panel, to: CommandLine.arguments[1] + "/" + file)
         }

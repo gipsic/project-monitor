@@ -80,6 +80,34 @@ func check<T: Equatable>(_ what: String, _ got: T, _ want: T) {
         check("disk space", Disk.space().map { $0.free > 0 && $0.free < $0.total } ?? false, true)
         check("disk counters", Disk.counters() != nil, true)     // may be 0 in a virtual machine
 
+        // Clean
+        func put(_ p: String, _ bytes: Int = 1_500_000) throws {
+            try dir((p as NSString).deletingLastPathComponent)
+            try Data(repeating: 7, count: bytes).write(to: URL(fileURLWithPath: "\(home)/\(p)"))
+        }
+        func git(_ args: String...) throws {
+            let t = Process(); t.executableURL = URL(fileURLWithPath: Cleaner.gitPath!)
+            t.arguments = ["-C", "\(home)/clean"] + args; t.standardOutput = FileHandle.nullDevice
+            try t.run(); t.waitUntilExit()
+        }
+        for p in ["clean/node_modules/a/big", "clean/node_modules/a/node_modules/b/big", "clean/dist/release.zip", "clean/app/ios/Pods/big", "clean/data/node_modules/big",
+                  "clean/lib/node_modules/big", "clean/build/big", "clean/uploads/big", "elsewhere/big"] { try put(p) }
+        for p in ["clean/package.json", "clean/app/ios/Podfile", "clean/lib/package.json"] { try put(p, 2) }
+        try "node_modules\nPods\ndist\nuploads\n".write(toFile: "\(home)/clean/.gitignore", atomically: true, encoding: .utf8)
+        try dir("clean/linked"); try put("clean/linked/package.json", 2)
+        try fm.createSymbolicLink(atPath: "\(home)/clean/linked/node_modules", withDestinationPath: "\(home)/elsewhere")
+        try git("init", "-q"); try git("add", "-f", "lib/node_modules/big")
+        let found = Cleaner.find(in: "\(home)/clean")
+        // Left out: no package.json (data), tracked (lib), not ignored (build), unknown name (uploads), a link (linked).
+        check("clean finds what can be recreated", Set(found.map { String($0.path.dropFirst(home.count + 7)) }), ["node_modules", "app/ios/Pods", "dist"])
+        check("build output is not selected", found.filter { !$0.suggested }.map { ($0.path as NSString).lastPathComponent }, ["dist"])
+        var trashed: [String] = []
+        try put("clean/app/ios/Podfile", 2); try fm.removeItem(atPath: "\(home)/clean/app/ios/Podfile")
+        let left = Cleaner.clean(["node_modules", "app/ios/Pods", "uploads", "linked/node_modules"].map { "\(home)/clean/\($0)" }) { trashed.append($0.lastPathComponent) }
+        check("clean checks again before moving", trashed, ["node_modules"])
+        check("clean reports what was not moved", left.count, 3)
+        check("no Git, nothing to clean", Cleaner.find(in: "\(home)/elsewhere").isEmpty, true)
+
         // Agents
         check("claude binary", Labels.agent(exe: "/x/claude.app/Contents/MacOS/claude", args: []), "Claude")
         check("Claude desktop app is not an agent", Labels.agent(exe: "/Applications/Claude.app/Contents/MacOS/Claude", args: []), nil)

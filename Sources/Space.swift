@@ -116,13 +116,13 @@ final class SpaceStore: ObservableObject {
         }
     }
 
-    /// Measures projects that have no result from the last day. Folders that macOS protects are
+    /// Measures projects that have no recent result. Folders that macOS protects are
     /// left out, because reading them shows a permission request that nobody asked for.
-    func measureStale(_ paths: [String]) {
+    func measureStale(_ paths: [String], olderThan age: TimeInterval = 86400) {
         let h = NSHomeDirectory()
         measure(paths.filter { p in
             p.hasPrefix("/") && !failed.contains(p) && !["Desktop", "Documents", "Downloads"].contains { p.hasPrefix("\(h)/\($0)/") }
-                && (sizes[p].map { $0.at.timeIntervalSinceNow < -86400 } ?? true)
+                && (sizes[p].map { $0.at.timeIntervalSinceNow < -age } ?? true)
         })
     }
 
