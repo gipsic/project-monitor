@@ -1,0 +1,61 @@
+import AppKit
+import SwiftUI
+
+/// Draws the panel with made-up data, so that the README shows no real project.
+@main enum Demo {
+    static func main() {
+        _ = NSApplication.shared
+        let gb: UInt64 = 1 << 30, mb: UInt64 = 1 << 20
+        func group(_ kind: GroupKind, _ name: String, _ acts: [Activity], note: String? = nil) -> UsageGroup {
+            var g = UsageGroup(key: GroupKey(kind: kind, name: name, path: kind == .project ? "/demo/\(name)" : ""))
+            g.title = name; g.activities = acts; g.note = note
+            g.cpu = acts.reduce(0) { $0 + $1.cpu }; g.mem = acts.reduce(0) { $0 + $1.mem }; g.io = acts.reduce(0) { $0 + $1.io }
+            return g
+        }
+        func act(_ l: String, _ p: String, _ c: Double, _ m: UInt64, _ io: Double = 0, n: Int = 1) -> Activity {
+            Activity(label: l, place: p, count: n, cpu: c, mem: m, io: io)
+        }
+        let store = Store()
+        var s = Snapshot()
+        s.cpu = 0.62; s.memTotal = 16 * gb; s.memUsed = 11 * gb; s.swapUsed = gb
+        s.diskTotal = 460 * gb; s.diskFree = 138 * gb; s.diskRead = 24e6; s.diskWrite = 41e6
+        s.groups = [
+            group(.project, "web-shop", [act("vite", "apps/web", 0.21, 612 * mb, 18e6), act("vitest", "apps/api", 0.09, 340 * mb, 4e6, n: 4),
+                                         act("container shop-postgres", "", 0.02, 210 * mb, 9e6), act("Claude: Fix checkout totals", "", 0.01, 190 * mb)]),
+            group(.project, "mobile-app", [act("expo", "app", 0.08, 1400 * mb, 2e6), act("Claude: Add dark mode", "worktree dark-mode", 0.01, 180 * mb)]),
+            group(.project, "ml-notes", [act("python3.13 -m jupyter", "", 0.004, 520 * mb)]),
+            group(.app, "Docker", [act("Docker VM", "", 0.11, 3 * gb, 21e6)], note: "Building for: web-shop"),
+            group(.app, "Google Chrome", [act("Google Chrome Helper (Renderer)", "", 0.04, 2600 * mb, 3e5, n: 18)]),
+            group(.system, "macOS", [act("WindowServer", "", 0.05, 900 * mb, 8e6)]),
+        ]
+        store.snap = s
+        let space = SpaceStore(defaults: nil)
+        let places: [StoragePlace] = [.init(name: "Docker Desktop", path: "/demo/docker", hint: "docker system df"),
+                                      .init(name: "Xcode DerivedData", path: "/demo/DerivedData"),
+                                      .init(name: "npm cache", path: "/demo/npm", hint: "npm cache clean --force"),
+                                      .init(name: "Temporary files", path: "/demo/temp")]
+        let sizes: [(String, Double, Double)] = [("docker", 48, 48), ("DerivedData", 21, 21), ("npm", 3.4, 3.4), ("temp", 54, 1.2),
+                                                 ("web-shop", 2.6, 2.1), ("mobile-app", 4.8, 4.8), ("ml-notes", 7.2, 7.2)]
+        space.preview(Dictionary(uniqueKeysWithValues: sizes.map {
+            ("/demo/\($0.0)", FolderSize(total: UInt64($0.1 * Double(gb)), own: UInt64($0.2 * Double(gb)), at: Date()))
+        }))
+        for (tab, file) in [(0, "panel.png"), (1, "space.png")] {
+            let panel = Panel(store: store, space: space, tab: tab, spacePreview: (["web-shop", "mobile-app", "ml-notes"].map { "/demo/\($0)" }, places),
+                              expanded: [s.groups[0].key], scrolls: false)
+            render(panel, to: CommandLine.arguments[1] + "/" + file)
+        }
+    }
+
+    static func render(_ panel: Panel, to file: String) {
+        let view = NSHostingView(rootView: panel
+            .background(Color(nsColor: .windowBackgroundColor)))
+        view.frame.size = view.fittingSize
+        let win = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        win.contentView = view
+        view.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: file))
+    }
+}
