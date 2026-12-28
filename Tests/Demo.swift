@@ -30,8 +30,8 @@ import SwiftUI
         ]
         s.claudeUsageRunning = true
         let soon = Date().addingTimeInterval(2 * 3600 + 750), week = Date().addingTimeInterval(4 * 86400)
-        s.limits = [ClaudeLimit(id: "5h", label: "5-hour session", used: 46, resetsAt: soon, runsOutAt: nil, stale: false),
-                    ClaudeLimit(id: "7d", label: "Weekly (all)", used: 78, resetsAt: week, runsOutAt: Date().addingTimeInterval(2 * 86400), stale: false)]
+        s.limits = [ClaudeLimit(id: "5h", label: "5-hour session", used: 46, resetsAt: soon, runsOutAt: nil, stale: false, pace: 56),
+                    ClaudeLimit(id: "7d", label: "Weekly (all)", used: 78, resetsAt: week, runsOutAt: Date().addingTimeInterval(2 * 86400), stale: false, pace: 43)]
         s.agents = [AgentUsage(id: 1, agent: "Claude", title: "Fix checkout totals", project: "web-shop", cpu: 0.31, mem: 1100 * mb, io: 22e6, busiest: "vitest"),
                     AgentUsage(id: 2, agent: "Codex", title: "", project: "ml-notes", cpu: 0.06, mem: 410 * mb, io: 1e6, busiest: "pytest"),
                     AgentUsage(id: 3, agent: "Claude", title: "Add dark mode", project: "mobile-app", cpu: 0.01, mem: 180 * mb)]

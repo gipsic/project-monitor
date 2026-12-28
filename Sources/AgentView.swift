@@ -56,11 +56,24 @@ struct AgentView: View {
                     }
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(.quaternary)
+                            Capsule().fill(.quaternary).frame(height: 5)
                             Capsule().fill(l.used >= 90 ? .red : l.runsOutAt != nil || l.used >= 75 ? .orange : Color.accentColor)
-                                .frame(width: max(4, g.size.width * min(1, l.used / 100)))
-                        }
-                    }.frame(height: 5)
+                                .frame(width: max(4, g.size.width * min(1, l.used / 100)), height: 5)
+                            if let pace = l.pace {
+                                // Where the window is now. The outline keeps it visible on the filled part.
+                                RoundedRectangle(cornerRadius: 1).fill(.primary).frame(width: 2, height: 13)
+                                    .background(RoundedRectangle(cornerRadius: 2).fill(Color(nsColor: .windowBackgroundColor)).padding(-1))
+                                    .offset(x: min(max(0, g.size.width * pace / 100 - 1), g.size.width - 2))
+                            }
+                        }.frame(height: g.size.height)
+                    }.frame(height: 13)
+                    if let pace = l.pace, let lead = l.lead, !l.stale {
+                        HStack(spacing: 6) {
+                            Text(paceText(lead)).foregroundStyle(lead > 0 ? .orange : lead < 0 ? .green : .secondary)
+                            Text(L("ใช้ \(Int(l.used.rounded()))% เวลาผ่านไป \(Int(pace.rounded()))%",
+                                   "\(Int(l.used.rounded()))% used, \(Int(pace.rounded()))% of the time passed")).foregroundStyle(.secondary)
+                        }.font(.caption).monospacedDigit()
+                    }
                 }.padding(.vertical, 4)
             }
         } else {
@@ -70,6 +83,11 @@ struct AgentView: View {
                     .buttonStyle(.link)
             }.font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private func paceText(_ lead: Int) -> String {
+        if lead == 0 { return L("ตรงตาม pace", "On pace") }
+        return lead > 0 ? L("เร็วกว่า pace \(lead) จุด", "\(lead) pts ahead of pace") : L("ช้ากว่า pace \(-lead) จุด", "\(-lead) pts behind pace")
     }
 
     private func note(_ l: ClaudeLimit) -> String {

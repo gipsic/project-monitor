@@ -7,7 +7,7 @@ class H(http.server.BaseHTTPRequestHandler):
         body = {
             "/api/accounts": [{"id": "default", "label": "Default", "configDir": config}],
             "/api/limits": {"windows": {
-                "seven_day": {"label": "Weekly", "utilization": 29.4, "resetsAt": 2000, "exhaustAt": None, "stale": False},
+                "seven_day": {"label": "Weekly", "utilization": 29.4, "pace": 41.8, "resetsAt": 2000, "exhaustAt": None, "stale": False},
                 "five_hour": {"label": "Session", "utilization": 91, "resetsAt": 1000, "exhaustAt": 500, "stale": False},
                 "unknown": {"label": "No data", "utilization": None}}},
             "/api/breakdown": [{"name": "s1", "cost": 2}, {"name": "s2", "cost": 3}, {"name": "gone", "cost": 1}]

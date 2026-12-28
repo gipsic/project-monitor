@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5
+
+- Claude limits show the current pace: a line marks how much of the window has passed
+
 ## 1.4
 
 First public release.

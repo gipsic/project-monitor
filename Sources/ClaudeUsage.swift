@@ -7,6 +7,10 @@ struct ClaudeLimit: Identifiable, Equatable {
     let resetsAt: Date?
     let runsOutAt: Date?      // set when the current pace reaches the limit before the reset
     let stale: Bool
+    var pace: Double? = nil   // percent of the window that has passed
+
+    /// Points used ahead of (positive) or behind (negative) an even spend over the window.
+    var lead: Int? { pace.map { Int((used - $0).rounded()) } }
 }
 
 /// Reads limits and usage from claude-usage (https://github.com/gipsic/claude-usage), when it is running on this Mac.
@@ -48,7 +52,7 @@ final class ClaudeUsage {
     func read() -> State {
         struct Account: Decodable { let id: String; let label: String?; let configDir: String? }
         struct Window: Decodable {
-            let label: String?; let utilization: Double?; let resetsAt: Double?; let exhaustAt: Double?; let stale: Bool?; let idle: Bool?
+            let label: String?; let utilization: Double?; let resetsAt: Double?; let exhaustAt: Double?; let stale: Bool?; let pace: Double?
         }
         struct Limits: Decodable { let windows: [String: Window] }
         struct Row: Decodable { let name: String; let cost: Double }
@@ -62,7 +66,7 @@ final class ClaudeUsage {
                     guard let used = w.utilization else { continue }
                     let name = w.label ?? key
                     out.limits.append(ClaudeLimit(id: "\(a.id)/\(key)", label: accounts.count > 1 ? "\(a.label ?? a.id): \(name)" : name,
-                                                  used: used, resetsAt: Self.date(w.resetsAt), runsOutAt: Self.date(w.exhaustAt), stale: w.stale ?? false))
+                                                  used: used, resetsAt: Self.date(w.resetsAt), runsOutAt: Self.date(w.exhaustAt), stale: w.stale ?? false, pace: w.pace))
                 }
             }
             let rows: [Row] = get("api/breakdown", [account, .init(name: "by", value: "session"), .init(name: "range", value: "24h"),

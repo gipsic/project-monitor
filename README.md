@@ -29,7 +29,8 @@ line agents are recognised.
 
 Claude limits, reset times and usage come from
 [claude-usage](https://github.com/gipsic/claude-usage). Run it on the same Mac and they appear;
-nothing needs to be set up. If you changed its port:
+nothing needs to be set up. The line on each bar marks how much of the window has passed: when the
+bar is past the line, you are using the limit faster than an even pace. If you changed its port:
 
     defaults write com.gipsic.project-monitor claudeUsagePort 4778
 

@@ -97,6 +97,8 @@ func check<T: Equatable>(_ what: String, _ got: T, _ want: T) {
         let usage = ClaudeUsage(base: URL(string: "http://localhost:\(port)/")!).read()
         check("claude-usage running", usage.running, true)
         check("limits in order, without empty ones", usage.limits.map { $0.label }, ["Session", "Weekly"])
+        check("pace", usage.limits.map { $0.pace }, [nil, 41.8])
+        check("points from pace", usage.limits.map { $0.lead }, [nil, -12])
         check("limit runs out", usage.limits.first?.runsOutAt, Date(timeIntervalSince1970: 0.5))
         check("cost by first folder of the session", usage.costByFolder, ["\(home)/stuff/web/src": 2, "/tmp/café \"x\"": 3, "": 1])
         check("claude-usage not running", ClaudeUsage(base: URL(string: "http://localhost:1/")!).read().running, false)
