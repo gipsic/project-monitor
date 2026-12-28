@@ -1,6 +1,7 @@
 # Project Monitor
 
-A macOS menu bar app that shows which project is using your CPU, RAM and disk.
+A resource monitor for Macs that run AI agents. It shows, in the menu bar, which project and which
+agent is using your CPU, RAM and disk, and how much of your Claude limit is left.
 
 ![The panel, sorted by CPU, with one project open](docs/panel.png)
 
@@ -13,6 +14,20 @@ Requires an Apple Silicon Mac with macOS 14 or later. The interface is in Englis
 3. Open it. The numbers appear in the menu bar; click them for details.
 
 CPU is a share of the whole Mac: 100% means every core is busy.
+
+## AI agents
+
+![The AI agent tab](docs/agents.png)
+
+Each running agent is listed with everything it started: a test run or a build counts toward the
+agent that launched it. Claude, Codex, Gemini, OpenCode, Aider, Cursor, Copilot and Qwen command
+line agents are recognised.
+
+Claude limits, reset times and usage come from
+[claude-usage](https://github.com/gipsic/claude-usage). Run it on the same Mac and they appear;
+nothing needs to be set up. If you changed its port:
+
+    defaults write com.gipsic.project-monitor claudeUsagePort 4778
 
 ## Disk space
 
@@ -56,6 +71,10 @@ Rancher Desktop are supported.
 
 ## Limits
 
+- Limits and usage are for Claude only. Other agents show CPU, RAM and disk.
+- A process that keeps running after the command that started it has ended is no longer linked to its
+  agent. It still counts toward its project. Containers are not counted toward an agent either.
+- Claude usage goes to the project where a session started, even if it later worked in another one.
 - CPU used by `docker build` cannot be split by project. It is shown under the container engine.
 - Disk I/O of swap, the kernel and processes owned by other users is shown as one line under macOS.
 - RAM of processes owned by other users, such as WindowServer, is lower than in Activity Monitor.
@@ -65,7 +84,9 @@ Rancher Desktop are supported.
 
 ## Privacy
 
-Nothing leaves the Mac. The app only connects to local container engine sockets. It shows
+Nothing leaves the Mac. The app only connects to container engines and claude-usage on this
+Mac. To find a session's folder it reads the start of the Claude transcript, and keeps only the
+folder. It shows
 short process names, never full command lines, because those can contain passwords.
 
 ## License

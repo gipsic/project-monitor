@@ -80,6 +80,27 @@ func check<T: Equatable>(_ what: String, _ got: T, _ want: T) {
         check("disk space", Disk.space().map { $0.free > 0 && $0.free < $0.total } ?? false, true)
         check("disk counters", Disk.counters() != nil, true)     // may be 0 in a virtual machine
 
+        // Agents
+        check("claude binary", Labels.agent(exe: "/x/claude.app/Contents/MacOS/claude", args: []), "Claude")
+        check("Claude desktop app is not an agent", Labels.agent(exe: "/Applications/Claude.app/Contents/MacOS/Claude", args: []), nil)
+        check("codex through node", Labels.agent(exe: "/x/node", args: ["node", "/x/node_modules/@openai/codex/bin/codex.js"]), "Codex")
+        check("gemini through a link", Labels.agent(exe: "/x/node", args: ["node", "--no-warnings", "/opt/homebrew/bin/gemini"]), "Gemini")
+        check("aider through python", Labels.agent(exe: "/x/python3.13", args: ["python", "/x/bin/aider"]), "Aider")
+        check("a file about claude is not an agent", Labels.agent(exe: "/usr/bin/vim", args: ["vim", "/x/claude"]), nil)
+        check("ordinary script", Labels.agent(exe: "/x/node", args: ["node", "/x/server.js"]), nil)
+
+        // claude-usage, served by mock_claude_usage.py
+        try dir(".claude/projects/a"); try dir(".claude/projects/b")
+        try "{\"type\":\"summary\"}\n{\"cwd\":\"\(home)/stuff/web/src\"}\n{\"cwd\":\"/later\"}\n".write(toFile: "\(home)/.claude/projects/a/s1.jsonl", atomically: true, encoding: .utf8)
+        try "{\"cwd\":\"/tmp/caf\\u00e9 \\\"x\\\"\"}\n".write(toFile: "\(home)/.claude/projects/b/s2.jsonl", atomically: true, encoding: .utf8)
+        let port = try String(contentsOfFile: "\(home)/port", encoding: .utf8)
+        let usage = ClaudeUsage(base: URL(string: "http://localhost:\(port)/")!).read()
+        check("claude-usage running", usage.running, true)
+        check("limits in order, without empty ones", usage.limits.map { $0.label }, ["Session", "Weekly"])
+        check("limit runs out", usage.limits.first?.runsOutAt, Date(timeIntervalSince1970: 0.5))
+        check("cost by first folder of the session", usage.costByFolder, ["\(home)/stuff/web/src": 2, "/tmp/café \"x\"": 3, "": 1])
+        check("claude-usage not running", ClaudeUsage(base: URL(string: "http://localhost:1/")!).read().running, false)
+
         // Labels never show secrets
         check("flag value hidden", Labels.label(exe: "/usr/bin/git", comm: "git", args: ["git", "--token=abc"]), "git")
         check("url hidden", Labels.label(exe: "/x/npm", comm: "npm", args: ["npm", "https://u:p@h"]), "npm")

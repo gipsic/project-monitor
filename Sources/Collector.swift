@@ -42,7 +42,30 @@ struct UsageGroup: Identifiable {
     }
 }
 
+/// One running AI agent, with everything it started.
+struct AgentUsage: Identifiable {
+    let id: Int32            // pid
+    let agent: String
+    var title = ""
+    var project = ""
+    var cpu: Double = 0
+    var mem: UInt64 = 0
+    var io: Double = 0
+    var busiest = ""         // the child process that uses the most CPU
+    var busiestCPU: Double = 0
+}
+
+struct ProjectCost: Identifiable {
+    let project: String
+    let cost: Double         // US dollars at API prices
+    var id: String { project }
+}
+
 struct Snapshot {
+    var agents: [AgentUsage] = []
+    var claudeUsageRunning = false
+    var limits: [ClaudeLimit] = []
+    var usage: [ProjectCost] = []
     var cpu: Double = 0
     var memUsed: UInt64 = 0
     var memTotal: UInt64 = ProcessInfo.processInfo.physicalMemory
@@ -132,11 +155,13 @@ final class Collector {
     private var titles: [String: String] = [:]
     private var titlesReadAt = Date.distantPast
     let docker = DockerPoller()
+    let claude = ClaudeUsage()
 
     func reloadFolders() { finder.reload(ProjectFinder.folders()) }
 
     func sample() -> Snapshot {
         docker.poll()
+        claude.poll()
         refreshTitles()
         finder.refresh()
 
@@ -187,7 +212,11 @@ final class Collector {
         lastIO = newIO
         argCache = newArgs
 
-        snap.groups = group(procs, cpuShare, ioRate, totalCPU: snap.cpu, totalIO: snap.diskRead + snap.diskWrite)
+        (snap.groups, snap.agents) = group(procs, cpuShare, ioRate, totalCPU: snap.cpu, totalIO: snap.diskRead + snap.diskWrite)
+        let usage = claude.current()
+        snap.claudeUsageRunning = usage.running
+        snap.limits = usage.limits
+        snap.usage = costs(usage.costByFolder)
         snap.dockerStatus = docker.current().compactMap { $0.error }.first
         return snap
     }
@@ -326,6 +355,15 @@ final class Collector {
 
     // MARK: Attribution
 
+    func costs(_ byFolder: [String: Double]) -> [ProjectCost] {
+        var out: [String: Double] = [:]
+        for (folder, cost) in byFolder where cost > 0 {
+            let name = finder.project(in: folder)?.0.name ?? (folder.isEmpty ? L("ไม่ทราบโปรเจกต์", "Unknown project") : (folder as NSString).lastPathComponent)
+            out[name, default: 0] += cost
+        }
+        return out.map { ProjectCost(project: $0.key, cost: $0.value) }.sorted { $0.cost > $1.cost }
+    }
+
     private func appName(_ exe: String) -> String? {
         if exe.contains("/CoreSimulator/") { return "iOS Simulator" }
         if exe.hasPrefix("/System/Library/") || exe.hasPrefix("/usr/libexec/") { return nil }
@@ -349,7 +387,7 @@ final class Collector {
     }
 
     private func group(_ procs: [pid_t: Proc], _ share: [pid_t: Double], _ ioRate: [pid_t: Double],
-                       totalCPU: Double, totalIO: Double) -> [UsageGroup] {
+                       totalCPU: Double, totalIO: Double) -> ([UsageGroup], [AgentUsage]) {
         var memo: [pid_t: (GroupKey, String)] = [:]
 
         func resolve(_ pid: pid_t, _ depth: Int = 0) -> (GroupKey, String) {
@@ -378,6 +416,22 @@ final class Collector {
             return result
         }
 
+        var roots: [pid_t: pid_t] = [:]          // 0: not started by an agent
+        func agentRoot(_ pid: pid_t, _ depth: Int = 0) -> pid_t {
+            if let r = roots[pid] { return r }
+            guard let p = procs[pid], depth < 40 else { return 0 }
+            let above = p.ppid > 1 ? agentRoot(p.ppid, depth + 1) : 0
+            var r = above
+            if let kind = Labels.agent(exe: p.exe, args: p.args) {
+                // A launcher and its worker, or a subagent, belong to the agent that started them.
+                let same = procs[above].flatMap { Labels.agent(exe: $0.exe, args: $0.args) } == kind
+                r = same ? above : pid
+            }
+            roots[pid] = r
+            return r
+        }
+        var agents: [pid_t: AgentUsage] = [:]
+
         var claudePerCwd: [String: Int] = [:]
         for p in procs.values where Labels.isClaude(p.exe) { claudePerCwd[p.cwd, default: 0] += 1 }
 
@@ -405,6 +459,16 @@ final class Collector {
             measured += cpu
             measuredIO += io
             let (key, place) = resolve(p.pid)
+            let root = agentRoot(p.pid)
+            if root != 0, let r = procs[root], let kind = Labels.agent(exe: r.exe, args: r.args) {
+                var a = agents[root] ?? AgentUsage(id: root, agent: kind, title: kind == "Claude" && claudePerCwd[r.cwd] == 1 ? titles[r.cwd] ?? "" : "",
+                                                   project: resolve(root).0.name)
+                a.cpu += cpu; a.mem += p.mem; a.io += io
+                if p.pid != root, cpu > 0.005, cpu > a.busiestCPU, !Labels.isMinor(p.exe) {
+                    a.busiest = Labels.label(exe: p.exe, comm: p.comm, args: p.args); a.busiestCPU = cpu
+                }
+                agents[root] = a
+            }
             if let e = engine(p, key, procs, engines) {
                 let old = vms[e] ?? (0, 0, 0)
                 vms[e] = (old.cpu + cpu, old.mem + p.mem, old.io + io)
@@ -430,7 +494,7 @@ final class Collector {
         }
 
         let sameName = Dictionary(grouping: groups.keys, by: { $0.name.lowercased() })
-        return groups.values.map { g in
+        let result: [UsageGroup] = groups.values.map { g in
             var g = g
             let parent = ((g.key.path as NSString).deletingLastPathComponent as NSString).lastPathComponent
             g.title = (sameName[g.key.name.lowercased()]?.count ?? 1) > 1 && !parent.isEmpty ? "\(parent)/\(g.key.name)" : g.key.name
@@ -439,6 +503,7 @@ final class Collector {
             }
             return g
         }
+        return (result, Array(agents.values))
     }
 
     /// Splits a virtual machine by container. Containers with a compose folder go to that project.

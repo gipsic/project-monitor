@@ -188,6 +188,7 @@ struct Panel: View {
                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             Picker("", selection: $tab) {
                 Text(L("กำลังใช้งาน", "Activity")).tag(0)
+                Text("AI agent").tag(2)
                 Text(L("พื้นที่ disk", "Disk space")).tag(1)
             }.pickerStyle(.segmented).labelsHidden()
             if tab == 0 { Picker("", selection: $sortBy) {
@@ -234,7 +235,7 @@ struct Panel: View {
     }
 
     @ViewBuilder private func content(_ s: Snapshot) -> some View {
-        if tab == 0 { list(s) } else {
+        if tab == 0 { list(s) } else if tab == 2 { AgentView(snap: s).padding(.trailing, scrolls ? 10 : 0) } else {
             SpaceView(space: space, running: s.groups.filter { $0.key.kind == .project }.map { $0.key.path }, preview: spacePreview)
                 .padding(.trailing, scrolls ? 10 : 0)
         }

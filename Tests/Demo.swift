@@ -28,6 +28,14 @@ import SwiftUI
             group(.app, "Google Chrome", [act("Google Chrome Helper (Renderer)", "", 0.04, 2600 * mb, 3e5, n: 18)]),
             group(.system, "macOS", [act("WindowServer", "", 0.05, 900 * mb, 8e6)]),
         ]
+        s.claudeUsageRunning = true
+        let soon = Date().addingTimeInterval(2 * 3600 + 750), week = Date().addingTimeInterval(4 * 86400)
+        s.limits = [ClaudeLimit(id: "5h", label: "5-hour session", used: 46, resetsAt: soon, runsOutAt: nil, stale: false),
+                    ClaudeLimit(id: "7d", label: "Weekly (all)", used: 78, resetsAt: week, runsOutAt: Date().addingTimeInterval(2 * 86400), stale: false)]
+        s.agents = [AgentUsage(id: 1, agent: "Claude", title: "Fix checkout totals", project: "web-shop", cpu: 0.31, mem: 1100 * mb, io: 22e6, busiest: "vitest"),
+                    AgentUsage(id: 2, agent: "Codex", title: "", project: "ml-notes", cpu: 0.06, mem: 410 * mb, io: 1e6, busiest: "pytest"),
+                    AgentUsage(id: 3, agent: "Claude", title: "Add dark mode", project: "mobile-app", cpu: 0.01, mem: 180 * mb)]
+        s.usage = [ProjectCost(project: "web-shop", cost: 18.4), ProjectCost(project: "mobile-app", cost: 9.7), ProjectCost(project: "ml-notes", cost: 1.25)]
         store.snap = s
         let space = SpaceStore(defaults: nil)
         let places: [StoragePlace] = [.init(name: "Docker Desktop", path: "/demo/docker", hint: "docker system df"),
@@ -39,7 +47,7 @@ import SwiftUI
         space.preview(Dictionary(uniqueKeysWithValues: sizes.map {
             ("/demo/\($0.0)", FolderSize(total: UInt64($0.1 * Double(gb)), own: UInt64($0.2 * Double(gb)), at: Date()))
         }))
-        for (tab, file) in [(0, "panel.png"), (1, "space.png")] {
+        for (tab, file) in [(0, "panel.png"), (2, "agents.png"), (1, "space.png")] {
             let panel = Panel(store: store, space: space, tab: tab, spacePreview: (["web-shop", "mobile-app", "ml-notes"].map { "/demo/\($0)" }, places),
                               expanded: [s.groups[0].key], scrolls: false)
             render(panel, to: CommandLine.arguments[1] + "/" + file)

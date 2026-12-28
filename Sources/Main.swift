@@ -32,6 +32,10 @@ enum Main {
                 print("      \(String(format: "%5.1f%%", a.cpu * 100))  \(size(a.mem))  \(rate(a.io))  \(a.label) x\(a.count)  \(a.place)")
             }
         }
+        print("claude-usage running: \(s.claudeUsageRunning)")
+        for l in s.limits { print("limit \(l.label) \(Int(l.used))%") }
+        for u in s.usage { print("usage \(u.project) \(String(format: "%.2f", u.cost))") }
+        for a in s.agents.sorted(by: { $0.cpu > $1.cpu }) { print("agent \(a.agent) [\(a.project)] \(a.title) \(String(format: "%.1f%%", a.cpu * 100)) \(size(a.mem)) \(rate(a.io)) busiest: \(a.busiest)") }
         guard let png else { return }
         store.snap = s
         let top = s.groups.filter { $0.key.kind == .project }.max { $0.cpu < $1.cpu }

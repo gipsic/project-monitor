@@ -14,6 +14,18 @@ enum Labels {
     static func isMinor(_ exe: String) -> Bool { shells.contains(base(exe)) || ["disclaimer", "sleep"].contains(base(exe)) }
     static func isClaude(_ exe: String) -> Bool { base(exe) == "claude" }
 
+    /// Command line AI agents, by program name and by npm or Python package.
+    private static let agents = ["claude": "Claude", "codex": "Codex", "gemini": "Gemini", "opencode": "OpenCode", "aider": "Aider",
+                                 "cursor-agent": "Cursor", "copilot": "Copilot", "qwen": "Qwen"]
+    private static let agentPackages = ["@anthropic-ai/claude-code": "Claude", "@openai/codex": "Codex", "@google/gemini-cli": "Gemini",
+                                        "@github/copilot": "Copilot", "@qwen-code/qwen-code": "Qwen", "opencode-ai": "OpenCode"]
+
+    static func agent(exe: String, args: [String]) -> String? {
+        if let a = agents[base(exe)] { return a }
+        guard isInterpreter(base(exe)), let script = args.dropFirst().first(where: { !$0.hasPrefix("-") }), script.contains("/") else { return nil }
+        return agents[base(script)] ?? agentPackages[scriptName(script)]
+    }
+
     private static func isInterpreter(_ n: String) -> Bool {
         ["node", "bun", "deno", "ruby", "php", "tsx"].contains(n) || n.lowercased().hasPrefix("python")
     }
