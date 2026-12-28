@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7
+
+- Claude usage is built in: it is read from Claude Code's own session files and no longer needs claude-usage
+- Choose a period (5 hours, 24 hours, 7 days, 30 days) and see what Claude was used on, by project, session or model
+- Claude limits also come from the Claude desktop app when claude-usage is not running
+
 ## 1.6
 
 - Clean: move folders that can be recreated, such as `node_modules`, from a project to the Trash

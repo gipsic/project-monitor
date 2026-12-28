@@ -35,7 +35,6 @@ import SwiftUI
         s.agents = [AgentUsage(id: 1, agent: "Claude", title: "Fix checkout totals", project: "web-shop", cpu: 0.31, mem: 1100 * mb, io: 22e6, busiest: "vitest"),
                     AgentUsage(id: 2, agent: "Codex", title: "", project: "ml-notes", cpu: 0.06, mem: 410 * mb, io: 1e6, busiest: "pytest"),
                     AgentUsage(id: 3, agent: "Claude", title: "Add dark mode", project: "mobile-app", cpu: 0.01, mem: 180 * mb)]
-        s.usage = [ProjectCost(project: "web-shop", cost: 18.4), ProjectCost(project: "mobile-app", cost: 9.7), ProjectCost(project: "ml-notes", cost: 1.25)]
         store.snap = s
         let space = SpaceStore(defaults: nil)
         let places: [StoragePlace] = [.init(name: "Docker Desktop", path: "/demo/docker", hint: "docker system df"),
@@ -47,13 +46,20 @@ import SwiftUI
         space.preview(Dictionary(uniqueKeysWithValues: sizes.map {
             ("/demo/\($0.0)", FolderSize(total: UInt64($0.1 * Double(gb)), own: UInt64($0.2 * Double(gb)), at: Date()))
         }))
+        let usage = UsageStore(database: "/dev/null")
+        let names = ["1": "Fix checkout totals", "2": "Coupon codes", "3": "Add dark mode", "4": "Clean up notebooks"]
+        func used(_ p: String, _ s: String, _ m: String, _ cost: Double, _ side: Bool = false) -> UsageRow {
+            UsageRow(folder: p, session: s, model: m, subagent: side, cost: cost, tokens: Int(cost * 2.2e6), unpriced: false, last: 0)
+        }
+        usage.preview(UsageReport([used("web-shop", "1", "opus-5-6", 9.8), used("web-shop", "1", "sonnet-5-6", 3.1, true), used("web-shop", "2", "opus-5-6", 5.5),
+                                   used("mobile-app", "3", "opus-5-6", 9.7), used("ml-notes", "4", "sonnet-5-6", 1.25)], project: { $0 }, title: { names[$0] }), [])
         let cleaner = CleanStore()
         func item(_ p: String, _ mb: Double, _ on: Bool) -> CleanItem {
             CleanItem(path: "/demo/ml-notes/\(p)", size: FolderSize(total: UInt64(mb * 1e6), own: UInt64(mb * 1e6), at: Date()), suggested: on)
         }
         cleaner.preview("/demo/ml-notes", [item("web/node_modules", 3100, true), item("ios/Pods", 1200, true), item("web/dist", 640, false)])
         for (tab, file) in [(0, "panel.png"), (2, "agents.png"), (1, "space.png")] {
-            let panel = Panel(store: store, space: space, cleaner: cleaner, tab: tab, spacePreview: (["web-shop", "mobile-app", "ml-notes"].map { "/demo/\($0)" }, places),
+            let panel = Panel(store: store, space: space, cleaner: cleaner, usage: usage, usageOpen: ["web-shop"], tab: tab, spacePreview: (["web-shop", "mobile-app", "ml-notes"].map { "/demo/\($0)" }, places),
                               expanded: [s.groups[0].key], scrolls: false)
             render(panel, to: CommandLine.arguments[1] + "/" + file)
         }

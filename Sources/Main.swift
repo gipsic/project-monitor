@@ -34,12 +34,19 @@ enum Main {
         }
         print("claude-usage running: \(s.claudeUsageRunning)")
         for l in s.limits { print("limit \(l.label) \(Int(l.used))%") }
-        for u in s.usage { print("usage \(u.project) \(String(format: "%.2f", u.cost))") }
+        let usage = UsageStore()
+        usage.updateNow()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        for l in usage.limits { print("desktop limit \(l.label) \(Int(l.used))%") }
+        if let r = usage.report {
+            print("usage \(usage.hours) h: \(String(format: "%.2f", r.cost)) USD, \(r.tokens) tokens, unpriced: \(r.unpriced)")
+            for u in r.byProject { print("usage \(u.name) \(String(format: "%.2f", u.cost)) in \(u.children.count) sessions") }
+        }
         for a in s.agents.sorted(by: { $0.cpu > $1.cpu }) { print("agent \(a.agent) [\(a.project)] \(a.title) \(String(format: "%.1f%%", a.cpu * 100)) \(size(a.mem)) \(rate(a.io)) busiest: \(a.busiest)") }
         guard let png else { return }
         store.snap = s
         let top = s.groups.filter { $0.key.kind == .project }.max { $0.cpu < $1.cpu }
-        let view = NSHostingView(rootView: Panel(store: store, space: SpaceStore(), expanded: top.map { [$0.key] } ?? [], scrolls: false)
+        let view = NSHostingView(rootView: Panel(store: store, space: SpaceStore(), usage: usage, expanded: top.map { [$0.key] } ?? [], scrolls: false)
             .background(Color(nsColor: .windowBackgroundColor)))
         view.frame.size = view.fittingSize
         let win = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)

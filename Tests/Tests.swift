@@ -118,9 +118,6 @@ func check<T: Equatable>(_ what: String, _ got: T, _ want: T) {
         check("ordinary script", Labels.agent(exe: "/x/node", args: ["node", "/x/server.js"]), nil)
 
         // claude-usage, served by mock_claude_usage.py
-        try dir(".claude/projects/a"); try dir(".claude/projects/b")
-        try "{\"type\":\"summary\"}\n{\"cwd\":\"\(home)/stuff/web/src\"}\n{\"cwd\":\"/later\"}\n".write(toFile: "\(home)/.claude/projects/a/s1.jsonl", atomically: true, encoding: .utf8)
-        try "{\"cwd\":\"/tmp/caf\\u00e9 \\\"x\\\"\"}\n".write(toFile: "\(home)/.claude/projects/b/s2.jsonl", atomically: true, encoding: .utf8)
         let port = try String(contentsOfFile: "\(home)/port", encoding: .utf8)
         let usage = ClaudeUsage(base: URL(string: "http://localhost:\(port)/")!).read()
         check("claude-usage running", usage.running, true)
@@ -128,8 +125,51 @@ func check<T: Equatable>(_ what: String, _ got: T, _ want: T) {
         check("pace", usage.limits.map { $0.pace }, [nil, 41.8])
         check("points from pace", usage.limits.map { $0.lead }, [nil, -12])
         check("limit runs out", usage.limits.first?.runsOutAt, Date(timeIntervalSince1970: 0.5))
-        check("cost by first folder of the session", usage.costByFolder, ["\(home)/stuff/web/src": 2, "/tmp/café \"x\"": 3, "": 1])
         check("claude-usage not running", ClaudeUsage(base: URL(string: "http://localhost:1/")!).read().running, false)
+
+        // Usage from transcripts
+        func reply(_ id: String, _ model: String = "claude-opus-5-6", out: Int = 1000, session: String = "s1", folder: String, ago: Double = 60, side: Bool = false) -> String {
+            let at = Date().addingTimeInterval(-ago).formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+            return """
+            {"type":"assistant","requestId":"r-\(id)","timestamp":"\(at)","cwd":"\(folder)","sessionId":"\(session)","isSidechain":\(side),"message":{"id":"m-\(id)","model":"\(model)","usage":{"input_tokens":1000,"output_tokens":\(out),"cache_read_input_tokens":100000,"cache_creation_input_tokens":3000,"cache_creation":{"ephemeral_1h_input_tokens":1000},"speed":"standard"}}}
+
+            """
+        }
+        // 1000 in, 1000 out, 100k read, 2000 written for 5 minutes and 1000 for an hour, at $4 / $20 / $0.20
+        let one = (1000 * 4.0 + 1000 * 20 + 100_000 * 0.2 + 2000 * 5 + 1000 * 8) / 1e6
+        let web = "\(home)/stuff/web/src", transcript = "\(home)/t/p/s1.jsonl"
+        try dir("t/p")
+        let start = reply("1", out: 10, folder: web) + reply("1", folder: web) + "{\"type\":\"user\",\"text\":\"\\\"usage\\\" is a word\"}\n"
+            + reply("old", folder: web, ago: 40 * 86400) + reply("2", folder: web, ago: 3 * 86400, side: true)
+            + "{\"type\":\"custom-title\",\"customTitle\":\"Fix totals\",\"sessionId\":\"s1\"}\n"
+        let tail = reply("3", session: "s2", folder: "/tmp/other")
+        try (start + String(tail.prefix(200))).write(toFile: transcript, atomically: false, encoding: .utf8)
+        let ulog = UsageLog(database: "\(home)/u/usage.sqlite", transcripts: "\(home)/t")!
+        func total(_ days: Double) -> Double { ulog.rows(since: Date().addingTimeInterval(-days * 86400)).reduce(0) { $0 + $1.cost } }
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+        ulog.scan()
+        check("a reply counts once, with its fullest numbers", near(total(1), one), true)
+        check("longer period, without replies older than 31 days", near(total(30), 2 * one), true)
+        try (start + tail).write(toFile: transcript, atomically: false, encoding: .utf8)
+        try (reply("1", session: "fork", folder: web) + reply("4", "claude-new-9", session: "fork", folder: web)).write(toFile: "\(home)/t/p/fork.jsonl", atomically: false, encoding: .utf8)
+        ulog.scan()
+        check("unfinished line read later, fork not counted twice", near(total(1), 2 * one), true)
+        let rep = UsageReport(ulog.rows(since: Date().addingTimeInterval(-86400 * 30)), project: { $0 == web ? "web" : "other" }, title: { ulog.titles()[$0] })
+        check("by project", rep.byProject.map { $0.name }, ["web", "other"])
+        check("sessions of a project", rep.byProject[0].children.first?.name, "Fix totals")
+        check("subagents", near(rep.subagentCost, one), true)
+        check("unknown price is marked, not guessed", rep.byModel.filter { $0.unpriced }.map { $0.name }, ["New 9"])
+        check("groups add up", [rep.byProject, rep.bySession, rep.byModel].allSatisfy { near($0.reduce(0) { $0 + $1.cost }, rep.cost) }, true)
+        check("dated model name", Pricing.name(Pricing.short("claude-haiku-4-5-20251001")), "Haiku 4.5")
+        var long = UsageRecord.Tokens(); long.read = 1_000_000
+        check("Haiku 5.5 long prompt", near(Pricing.cost("claude-haiku-5-5", long)!, 0.05), true)
+
+        // Limits stored by the Claude desktop app
+        try "{\"samples\":[{\"t\":1000000,\"u\":{\"fh\":10,\"sd\":20}},{\"t\":2000000,\"u\":{\"fh\":30,\"sd\":40}}]}".write(toFile: "\(home)/plan.json", atomically: true, encoding: .utf8)
+        func limits(_ hours: Double) -> [Double] { UsageStore.desktopLimits("\(home)/plan.json", now: Date(timeIntervalSince1970: 2000 + hours * 3600)).map { $0.used } }
+        check("latest limits", limits(1), [30, 40])
+        check("5-hour limit too old to show", limits(6), [40])
+        check("no limit file", UsageStore.desktopLimits("\(home)/nope.json").count, 0)
 
         // Labels never show secrets
         check("flag value hidden", Labels.label(exe: "/usr/bin/git", comm: "git", args: ["git", "--token=abc"]), "git")

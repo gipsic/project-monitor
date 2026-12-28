@@ -27,10 +27,16 @@ Each running agent is listed with everything it started: a test run or a build c
 agent that launched it. Claude, Codex, Gemini, OpenCode, Aider, Cursor, Copilot and Qwen command
 line agents are recognised.
 
-Claude limits, reset times and usage come from
-[claude-usage](https://github.com/gipsic/claude-usage). Run it on the same Mac and they appear;
-nothing needs to be set up. The line on each bar marks how much of the window has passed: when the
-bar is past the line, you are using the limit faster than an even pace. If you changed its port:
+**What Claude was used on** shows usage for the last 5 hours, 24 hours, 7 days or 30 days by project,
+session or model. Click a row to see what is inside it. The numbers come from the session files Claude Code keeps in
+`~/.claude/projects`, so there is nothing to set up. The first read can take a minute. Prices are
+[API prices](https://platform.claude.com/docs/en/about-claude/pricing), not what a subscription bills. A
+model without a known price is marked with `*` and counted as zero.
+
+**Claude limits** come from the Claude desktop app, which stores them from time to time. For live numbers,
+reset times and pace, run [claude-usage](https://github.com/gipsic/claude-usage) on the same Mac. The line
+on each bar then marks how much of the window has passed: when the bar is past the line, you are using the
+limit faster than an even pace. If you changed the port of claude-usage:
 
     defaults write com.gipsic.project-monitor claudeUsagePort 4778
 
@@ -85,7 +91,7 @@ Rancher Desktop are supported.
 - Limits and usage are for Claude only. Other agents show CPU, RAM and disk.
 - A process that keeps running after the command that started it has ended is no longer linked to its
   agent. It still counts toward its project. Containers are not counted toward an agent either.
-- Claude usage goes to the project where a session started, even if it later worked in another one.
+- Claude usage covers Claude Code on this Mac for the last 30 days, not claude.ai or other computers.
 - CPU used by `docker build` cannot be split by project. It is shown under the container engine.
 - Disk I/O of swap, the kernel and processes owned by other users is shown as one line under macOS.
 - RAM of processes owned by other users, such as WindowServer, is lower than in Activity Monitor.
@@ -96,8 +102,9 @@ Rancher Desktop are supported.
 ## Privacy
 
 Nothing leaves the Mac. The app only connects to container engines and claude-usage on this
-Mac. To find a session's folder it reads the start of the Claude transcript, and keeps only the
-folder. It shows
+Mac. To count usage it reads Claude Code's session files, and keeps token counts, models, folders and
+session titles in `~/Library/Application Support/Project Monitor`. It never keeps the text of a
+conversation. It shows
 short process names, never full command lines, because those can contain passwords.
 
 ## License

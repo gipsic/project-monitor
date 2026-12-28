@@ -55,17 +55,10 @@ struct AgentUsage: Identifiable {
     var busiestCPU: Double = 0
 }
 
-struct ProjectCost: Identifiable {
-    let project: String
-    let cost: Double         // US dollars at API prices
-    var id: String { project }
-}
-
 struct Snapshot {
     var agents: [AgentUsage] = []
     var claudeUsageRunning = false
     var limits: [ClaudeLimit] = []
-    var usage: [ProjectCost] = []
     var cpu: Double = 0
     var memUsed: UInt64 = 0
     var memTotal: UInt64 = ProcessInfo.processInfo.physicalMemory
@@ -216,7 +209,6 @@ final class Collector {
         let usage = claude.current()
         snap.claudeUsageRunning = usage.running
         snap.limits = usage.limits
-        snap.usage = costs(usage.costByFolder)
         snap.dockerStatus = docker.current().compactMap { $0.error }.first
         return snap
     }
@@ -354,15 +346,6 @@ final class Collector {
     }
 
     // MARK: Attribution
-
-    func costs(_ byFolder: [String: Double]) -> [ProjectCost] {
-        var out: [String: Double] = [:]
-        for (folder, cost) in byFolder where cost > 0 {
-            let name = finder.project(in: folder)?.0.name ?? (folder.isEmpty ? L("ไม่ทราบโปรเจกต์", "Unknown project") : (folder as NSString).lastPathComponent)
-            out[name, default: 0] += cost
-        }
-        return out.map { ProjectCost(project: $0.key, cost: $0.value) }.sorted { $0.cost > $1.cost }
-    }
 
     private func appName(_ exe: String) -> String? {
         if exe.contains("/CoreSimulator/") { return "iOS Simulator" }

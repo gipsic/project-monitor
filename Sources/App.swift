@@ -126,6 +126,8 @@ struct Panel: View {
     @AppStorage("sortBy") private var sortBy = SortBy.cpu
     @ObservedObject var space: SpaceStore
     @ObservedObject var cleaner: CleanStore
+    let usage: UsageStore
+    var usageOpen: Set<String> = []
     @State var tab = 0
     var spacePreview: (projects: [String], places: [StoragePlace])?
     @AppStorage("showTop") private var showTop = true
@@ -137,11 +139,13 @@ struct Panel: View {
     var scrolls = true
 
     // Written out because older Swift versions make the generated one private.
-    init(store: Store, space: SpaceStore, cleaner: CleanStore = CleanStore(), tab: Int = 0, spacePreview: (projects: [String], places: [StoragePlace])? = nil,
+    init(store: Store, space: SpaceStore, cleaner: CleanStore = CleanStore(), usage: UsageStore = UsageStore(), usageOpen: Set<String> = [], tab: Int = 0, spacePreview: (projects: [String], places: [StoragePlace])? = nil,
          expanded: Set<GroupKey> = [], scrolls: Bool = true) {
         self.store = store
         self.space = space
         self.cleaner = cleaner
+        self.usage = usage
+        self.usageOpen = usageOpen
         self.spacePreview = spacePreview
         self.scrolls = scrolls
         _tab = State(initialValue: tab)
@@ -237,7 +241,7 @@ struct Panel: View {
     }
 
     @ViewBuilder private func content(_ s: Snapshot) -> some View {
-        if tab == 0 { list(s) } else if tab == 2 { AgentView(snap: s).padding(.trailing, scrolls ? 10 : 0) } else {
+        if tab == 0 { list(s) } else if tab == 2 { AgentView(snap: s, usage: usage, open: usageOpen).padding(.trailing, scrolls ? 10 : 0) } else {
             SpaceView(space: space, cleaner: cleaner, running: s.groups.filter { $0.key.kind == .project }.map { $0.key.path }, preview: spacePreview)
                 .padding(.trailing, scrolls ? 10 : 0)
         }
@@ -306,6 +310,7 @@ func statusImage(_ s: Snapshot, showTop: Bool) -> NSImage {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let store = Store()
     private let space = SpaceStore()
+    private let usage = UsageStore()
     private var item: NSStatusItem!
     private let popover = NSPopover()
     private var observer: NSObjectProtocol?
@@ -319,13 +324,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.behavior = .transient
         popover.delegate = self
         // Without this the popover opens at a stale size and then grows past the top of the screen.
-        let host = NSHostingController(rootView: Panel(store: store, space: space))
+        let host = NSHostingController(rootView: Panel(store: store, space: space, usage: usage))
         host.sizingOptions = [.preferredContentSize]
         popover.contentViewController = host
         store.onUpdate = { [weak self] _ in self?.redraw() }
         observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.redraw() }
         redraw()
         store.start(every: 5)
+        usage.start()
         if CommandLine.arguments.contains("--open-panel") {     // for testing the panel position
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.toggle() }
         }
@@ -339,6 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let b = item.button else { return }
         if popover.isShown { popover.performClose(nil); return }
         store.start(every: 2)
+        usage.refresh(scan: true)
         space.measureStale(store.snap.groups.filter { $0.key.kind == .project }.map { $0.key.path })
         if let v = popover.contentViewController?.view {
             v.layoutSubtreeIfNeeded()

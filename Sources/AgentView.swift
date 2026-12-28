@@ -3,17 +3,31 @@ import SwiftUI
 
 struct AgentView: View {
     let snap: Snapshot
+    @ObservedObject var usage: UsageStore
+    @AppStorage("usageGrouping") private var grouping = 0
+    @State private var open: Set<String>
+    @State private var all = false
+
+    init(snap: Snapshot, usage: UsageStore, open: Set<String> = []) {
+        self.snap = snap
+        self.usage = usage
+        _open = State(initialValue: open)
+    }
+
+    /// claude-usage also knows the reset times, so it goes first.
+    private var shownLimits: [ClaudeLimit] { snap.claudeUsageRunning && !snap.limits.isEmpty ? snap.limits : usage.limits }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             limits
+            usageList
             HStack(spacing: 0) {
                 Text(L("Agent ที่รันอยู่", "Running agents"))
                 Spacer()
                 Text("CPU").frame(width: 44, alignment: .trailing)
                 Text("RAM").frame(width: 66, alignment: .trailing)
                 Text("Disk I/O").frame(width: 74, alignment: .trailing)
-            }.font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10)
+            }.font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 14)
             Text(L("รวม process ที่ agent สั่งรัน เช่น test และ build", "Includes the processes an agent started, such as tests and builds"))
                 .font(.caption).foregroundStyle(.secondary).padding(.bottom, 4)
             if snap.agents.isEmpty {
@@ -34,19 +48,20 @@ struct AgentView: View {
                     }.font(.callout).monospacedDigit()
                 }.padding(.vertical, 4)
             }
-            if !snap.usage.isEmpty { usage }
         }
     }
 
     @ViewBuilder private var limits: some View {
-        if snap.claudeUsageRunning {
+        if !shownLimits.isEmpty {
             HStack {
                 Text(L("Claude limit", "Claude limits")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
-                Button(L("เปิด claude-usage", "Open claude-usage")) { NSWorkspace.shared.open(ClaudeUsage.dashboard) }
-                    .buttonStyle(.link).font(.caption)
+                if snap.claudeUsageRunning {
+                    Button(L("เปิด claude-usage", "Open claude-usage")) { NSWorkspace.shared.open(ClaudeUsage.dashboard) }
+                        .buttonStyle(.link).font(.caption)
+                }
             }
-            ForEach(snap.limits) { l in
+            ForEach(shownLimits) { l in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text(l.label)
@@ -76,12 +91,12 @@ struct AgentView: View {
                     }
                 }.padding(.vertical, 4)
             }
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L("เปิด claude-usage เพื่อดู limit และ usage ของ Claude", "Run claude-usage to see Claude limits and usage here"))
-                Button(L("วิธีติดตั้ง", "How to install")) { NSWorkspace.shared.open(URL(string: "https://github.com/gipsic/claude-usage")!) }
-                    .buttonStyle(.link)
-            }.font(.caption).foregroundStyle(.secondary)
+            if !snap.claudeUsageRunning {
+                HStack(spacing: 4) {
+                    Text(L("จาก Claude desktop app เวลา reset และ Pace ต้องใช้", "From the Claude desktop app. Reset times and pace need"))
+                    Button("claude-usage") { NSWorkspace.shared.open(URL(string: "https://github.com/gipsic/claude-usage")!) }.buttonStyle(.link)
+                }.font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -91,6 +106,10 @@ struct AgentView: View {
     }
 
     private func note(_ l: ClaudeLimit) -> String {
+        if let at = l.asOf {
+            let m = max(0, Int(-at.timeIntervalSinceNow / 60))
+            return m < 60 ? L("เมื่อ \(m) นาทีก่อน", "\(m) min ago") : L("เมื่อ \(m / 60) ชม. ก่อน", "\(m / 60) h ago")
+        }
         if l.stale { return L("ข้อมูลเก่า", "Out of date") }
         if let out = l.runsOutAt, out > Date() { return L("จะเต็มใน \(left(out))", "Full in \(left(out))") }
         return l.resetsAt.map { L("reset ใน \(left($0))", "Resets in \(left($0))") } ?? ""
@@ -101,25 +120,73 @@ struct AgentView: View {
         return m >= 1440 ? "\(m / 1440)d \(m % 1440 / 60)h" : "\(m / 60)h \(m % 60)m"
     }
 
-    private var usage: some View {
-        let total = max(snap.usage.reduce(0) { $0 + $1.cost }, 0.01)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                Text(L("Claude usage 24 ชั่วโมงล่าสุด", "Claude usage, last 24 hours"))
-                Spacer()
-                Text(L("สัดส่วน", "Share")).frame(width: 60, alignment: .trailing)
-                Text(L("ราคา API", "API price")).frame(width: 74, alignment: .trailing)
-            }.font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 2)
-            ForEach(snap.usage.prefix(10)) { u in
-                HStack(spacing: 0) {
-                    Text(u.project).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(pct(u.cost / total)).frame(width: 60, alignment: .trailing)
-                    Text(String(format: u.cost < 10 ? "$%.2f" : "$%.0f", u.cost)).foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
-                }.font(.callout).monospacedDigit().padding(.vertical, 3)
+    private var usageList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(L("Claude ใช้ไปกับอะไร", "What Claude was used on")).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 14).padding(.bottom, 6)
+            HStack {
+                Picker(L("ช่วงเวลา", "Period"), selection: $usage.hours) {
+                    Text(L("5 ชม.", "5 h")).tag(5)
+                    Text(L("24 ชม.", "24 h")).tag(24)
+                    Text(L("7 วัน", "7 d")).tag(168)
+                    Text(L("30 วัน", "30 d")).tag(720)
+                }
+                Picker(L("แยกตาม", "Group by"), selection: $grouping) {
+                    Text(L("โปรเจกต์", "Project")).tag(0)
+                    Text("Session").tag(1)
+                    Text("Model").tag(2)
+                }
+            }.pickerStyle(.segmented).labelsHidden().controlSize(.small).padding(.bottom, 6)
+            if let p = usage.progress {
+                ProgressView(value: p) { Text(L("กำลังอ่านประวัติ session", "Reading session history")).font(.caption).foregroundStyle(.secondary) }.padding(.bottom, 6)
             }
-            Text(L("ราคาถ้าจ่ายตาม API ไม่ใช่ยอดที่ถูกเก็บจริงใน plan รายเดือน", "What the API would charge, not what a subscription plan bills"))
-                .font(.caption).foregroundStyle(.secondary).padding(.top, 2)
+            if let r = usage.report {
+                if r.tokens == 0 {
+                    if usage.progress == nil { Text(L("ไม่มี usage ของ Claude Code ในช่วงนี้", "No Claude Code usage in this period")).font(.caption).foregroundStyle(.secondary) }
+                } else {
+                    HStack(spacing: 0) {
+                        Text(L("รวม $\(money(r.cost)) เป็นของ subagent \(pct(r.subagentCost / max(r.cost, 0.01)))", "$\(money(r.cost)) in total, \(pct(r.subagentCost / max(r.cost, 0.01))) by subagents"))
+                        Spacer()
+                        Text(L("สัดส่วน", "Share")).frame(width: 50, alignment: .trailing)
+                        Text("Token").frame(width: 60, alignment: .trailing)
+                        Text(L("ราคา API", "API price")).frame(width: 66, alignment: .trailing)
+                    }.font(.caption).foregroundStyle(.secondary).padding(.bottom, 2)
+                    let list = grouping == 0 ? r.byProject : grouping == 1 ? r.bySession : r.byModel
+                    ForEach(list.prefix(all ? list.count : 8)) { i in
+                        Button { if open.remove(i.id) == nil { open.insert(i.id) } } label: { usageRow(i, r, open.contains(i.id) ? "chevron.down" : "chevron.right") }
+                            .buttonStyle(.plain).accessibilityHint(L("แสดงรายละเอียด", "Shows details"))
+                        if open.contains(i.id) {
+                            ForEach(i.children.prefix(12)) { usageRow($0, r, nil).foregroundStyle(.secondary) }
+                            if i.children.count > 12 {
+                                Text(L("และอีก \(i.children.count - 12) รายการ", "and \(i.children.count - 12) more")).font(.caption).foregroundStyle(.secondary).padding(.leading, 28)
+                            }
+                        }
+                    }
+                    if list.count > 8 {
+                        Button(all ? L("แสดงน้อยลง", "Show less") : L("แสดงทั้งหมด \(list.count) รายการ", "Show all \(list.count)")) { all.toggle() }
+                            .buttonStyle(.link).font(.caption).padding(.top, 2)
+                    }
+                    Text(L("นับเฉพาะ Claude Code ในเครื่องนี้ ราคาคือถ้าจ่ายตาม API ไม่ใช่ยอดที่ถูกเก็บจริงใน plan รายเดือน",
+                           "Claude Code on this Mac only. The price is what the API would charge, not what a subscription plan bills.")
+                         + (r.unpriced ? L(" บาง model ยังไม่มีราคา (*)", " Some models have no known price (*).") : ""))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                }
+            }
         }
+    }
+
+    private func usageRow(_ i: UsageItem, _ r: UsageReport, _ icon: String?) -> some View {
+        HStack(spacing: 0) {
+            Image(systemName: icon ?? "chevron.right").font(.caption2).foregroundStyle(.secondary).frame(width: 14).opacity(icon == nil ? 0 : 1)
+            Text(i.name + (i.unpriced ? " *" : "")).lineLimit(1).help(i.name).padding(.leading, icon == nil ? 14 : 0)
+            Spacer(minLength: 8)
+            Text(pct(i.cost / max(r.cost, 0.01))).frame(width: 50, alignment: .trailing)
+            Text(tokens(i.tokens)).foregroundStyle(.secondary).frame(width: 60, alignment: .trailing)
+            Text("$" + money(i.cost)).foregroundStyle(.secondary).frame(width: 66, alignment: .trailing)
+        }.font(.callout).monospacedDigit().padding(.vertical, 3).contentShape(Rectangle())
+    }
+
+    private func money(_ v: Double) -> String { String(format: v < 10 ? "%.2f" : "%.0f", v) }
+    private func tokens(_ n: Int) -> String {
+        n >= 1_000_000_000 ? String(format: "%.1fB", Double(n) / 1e9) : n >= 1_000_000 ? String(format: "%.0fM", Double(n) / 1e6) : "\(n / 1000)K"
     }
 }
