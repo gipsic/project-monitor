@@ -32,7 +32,7 @@ struct SpaceView: View {
                 Spacer()
             }.controlSize(.small).padding(.bottom, 4)
             Text(L("\"ได้คืน\" คือพื้นที่ที่ได้กลับมาอย่างน้อยถ้าลบ ไม่นับส่วนที่แชร์กับไฟล์อื่น app นี้ไม่ลบไฟล์ให้ และ macOS อาจถามสิทธิ์ก่อนอ่านบาง folder",
-                   "\"Frees\" is the least space you get back by deleting, without parts shared with other files. This app never deletes files. macOS may ask before some folders are read."))
+                   "\"Freeable\" is the least space you get back by deleting, without parts shared with other files. This app never deletes files. macOS may ask before some folders are read."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
 
             header(L("ที่เก็บของเครื่องมือ dev (มักอยู่ใน System Data)", "Developer tools (mostly System Data)"))
@@ -56,7 +56,7 @@ struct SpaceView: View {
             Text(t)
             Spacer()
             Text(L("ขนาดไฟล์", "File size")).frame(width: 74, alignment: .trailing)
-            Text(L("ได้คืน", "Frees")).frame(width: 74, alignment: .trailing)
+            Text(L("ได้คืน", "Freeable")).frame(width: 74, alignment: .trailing)
         }.font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 2)
     }
 

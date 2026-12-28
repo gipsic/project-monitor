@@ -21,7 +21,7 @@ CPU is a share of the whole Mac: 100% means every core is busy.
 macOS counts most developer data as "System Data" without saying what it is. The Disk space tab
 measures Docker, simulators, Xcode, package caches and more, next to the size of each project.
 
-It shows two numbers. **File size** is what Finder and `du` report. **Frees** is the least you get
+It shows two numbers. **File size** is what Finder and `du` report. **Freeable** is the least you get
 back by deleting the folder. They differ because APFS copies share their blocks: a folder of copies
 can report 54 GB and free almost nothing. The app only measures. It never deletes files.
 
