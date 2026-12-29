@@ -345,7 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let b = item.button else { return }
         if popover.isShown { popover.performClose(nil); return }
         store.start(every: 2)
-        usage.refresh(scan: true)
+        usage.panel(open: true)
         space.measureStale(store.snap.groups.filter { $0.key.kind == .project }.map { $0.key.path })
         if let v = popover.contentViewController?.view {
             v.layoutSubtreeIfNeeded()
@@ -355,5 +355,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
     }
 
-    func popoverDidClose(_ n: Notification) { store.start(every: 5) }
+    func popoverDidClose(_ n: Notification) { store.start(every: 5); usage.panel(open: false) }
 }

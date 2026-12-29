@@ -33,11 +33,18 @@ session or model. Click a row to see what is inside it. The numbers come from th
 [API prices](https://platform.claude.com/docs/en/about-claude/pricing), not what a subscription bills. A
 model without a known price is marked with `*` and counted as zero.
 
-**Claude limits** come from the Claude desktop app, which stores them from time to time. The line on
-each bar marks how much of the window has passed: when the bar is past the line, you are using the limit
-faster than an even pace. The 5-hour window is worked out from when you used Claude Code, so it can be off if
-you also use Claude elsewhere. For the weekly line, set your weekly reset once, below the bars. For live
-numbers, run [claude-usage](https://github.com/gipsic/claude-usage) on the same Mac. If you changed the port of claude-usage:
+**Claude limits** are live when [Claude Code](https://code.claude.com) is installed and signed in with your
+subscription. Run `claude auth login` once in Terminal. While the panel is open, the app asks Claude Code for the limits about once a
+minute. This sends no prompt, uses none of your limit, and the app never sees your token. The request is not
+a documented part of Claude Code, so a future version may stop answering it.
+
+Without that, the app shows the last share the Claude desktop app stored. The 5-hour window is then worked
+out from when you used Claude Code, and you set your weekly reset once, below the bars.
+
+The line on each bar marks how much of the window has passed: when the bar is past the line, you are using
+the limit faster than an even pace.
+
+If [claude-usage](https://github.com/gipsic/claude-usage) runs on the same Mac, its limits are shown instead. If you changed the port of claude-usage:
 
     defaults write com.gipsic.project-monitor claudeUsagePort 4778
 
@@ -102,11 +109,12 @@ Rancher Desktop are supported.
 
 ## Privacy
 
-Nothing leaves the Mac. The app only connects to container engines and claude-usage on this
-Mac. To count usage it reads Claude Code's session files, and keeps token counts, models, folders and
-session titles in `~/Library/Application Support/Project Monitor`. It never keeps the text of a
-conversation. It shows
-short process names, never full command lines, because those can contain passwords.
+The app itself sends nothing off the Mac. It only connects to container engines and claude-usage on this
+Mac. For live limits it runs Claude Code, which asks Anthropic with its own sign-in.
+
+To count usage it reads Claude Code's session files, and keeps token counts, models, folders and session
+titles in `~/Library/Application Support/Project Monitor`. It never keeps the text of a conversation. It
+shows short process names, never full command lines, because those can contain passwords.
 
 ## License
 

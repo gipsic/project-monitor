@@ -93,9 +93,10 @@ struct AgentView: View {
                     }
                 }.padding(.vertical, 4)
             }
-            if !snap.claudeUsageRunning {
+            if !snap.claudeUsageRunning, !usage.live {
                 HStack(spacing: 4) {
-                    Text(L("% จาก Claude desktop app", "Shares come from the Claude desktop app"))
+                    Text(usage.signedOut ? L("ดูค่าสด: รัน claude auth login ใน Terminal", "For live numbers, run claude auth login in Terminal")
+                         : L("% จาก Claude desktop app", "Shares come from the Claude desktop app"))
                     Spacer()
                     Button(usage.weekly == nil ? L("ตั้งเวลา reset รายสัปดาห์", "Set the weekly reset") : L("แก้เวลา reset รายสัปดาห์", "Change the weekly reset")) { settingReset.toggle() }
                         .buttonStyle(.link)
@@ -139,6 +140,7 @@ struct AgentView: View {
         guard l.known else { return L("ยังไม่มีค่า % ของรอบนี้", "No share for this window yet") }
         guard let at = l.asOf else { return "" }
         let m = max(0, Int(-at.timeIntervalSinceNow / 60))
+        if usage.live, m < 2 { return L("ค่าสด", "Live") }
         return m < 60 ? L("วัดเมื่อ \(m) นาทีก่อน", "Measured \(m) min ago") : L("วัดเมื่อ \(m / 60) ชม. ก่อน", "Measured \(m / 60) h ago")
     }
 

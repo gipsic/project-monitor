@@ -189,6 +189,31 @@ func check<T: Equatable>(_ what: String, _ got: T, _ want: T) {
         check("no window after 5 hours without use", wlog.sessionEnd(now: Date().addingTimeInterval(6 * 3600)), nil)
         check("no limit file", UsageStore.desktopLimits("\(home)/nope.json").count, 0)
 
+        // Limits from Claude Code, with a stand-in for the command line tool
+        func tool(_ name: String, _ body: String) throws -> String {
+            let p = "\(home)/\(name)"
+            try "#!/bin/bash\n\(body)\n".write(toFile: p, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: p)
+            return p
+        }
+        func say(_ s: String) -> String { "read -r q; [[ $q == *get_usage* ]] || exit 1; echo 'not json'; echo '{\"type\":\"system\"}'; echo '{\"type\":\"control_response\",\"response\":{\"request_id\":\"limits\",\"response\":\(s)}}'; sleep 20" }
+        let ends = "1970-01-08T00:00:00+00:00"
+        let answer = ClaudeCode.ask(try tool("claude-ok", say("""
+            {"rate_limits_available":true,"rate_limits":{"limits":[{"kind":"session","group":"session","percent":4,"resets_at":"1970-01-01T05:00:00.123456+00:00","scope":null},{"kind":"weekly_all","group":"weekly","percent":42,"resets_at":"\(ends)"},{"kind":"weekly_scoped","group":"weekly","percent":0,"resets_at":"\(ends)","scope":{"model":{"display_name":"Fable"}}},{"kind":"new","group":"other","percent":1}]}}
+            """)), folder: home)
+        guard case .limits(let live) = answer else { print("FAIL  Claude Code limits: \(answer)"); exit(1) }
+        check("Claude Code limits", live.map { "\($0.label) \(Int($0.used))" }, ["5-hour session 4", "Weekly 42", "Weekly (Fable) 0"])
+        let zero = Date(timeIntervalSince1970: 3600)
+        check("pace of live limits", ClaudeCode.shown(live, at: zero, now: zero)?.map { Int($0.pace ?? -1) }, [20, 0, 0])
+        check("old live limits are dropped", ClaudeCode.shown(live, at: zero, now: zero.addingTimeInterval(1900)) == nil, true)
+        check("live limits of an ended window are dropped", ClaudeCode.shown(live, at: Date(timeIntervalSince1970: 17900), now: Date(timeIntervalSince1970: 18100)) == nil, true)
+        check("signed out", ClaudeCode.ask(try tool("claude-out", say(#"{"rate_limits_available":false,"rate_limits":null}"#)), folder: home), .signedOut)
+        check("unknown answer", ClaudeCode.ask(try tool("claude-new", say(#"{"rate_limits_available":"maybe"}"#)), folder: home), .failed)
+        check("tool that exits", ClaudeCode.ask(try tool("claude-bad", "exit 1"), folder: home), .failed)
+        let asked = Date()
+        check("tool that hangs", ClaudeCode.ask(try tool("claude-slow", "sleep 20"), folder: home, timeout: 1), .failed)
+        check("a hanging tool is given up", -asked.timeIntervalSinceNow < 3, true)
+
         // Labels never show secrets
         check("flag value hidden", Labels.label(exe: "/usr/bin/git", comm: "git", args: ["git", "--token=abc"]), "git")
         check("url hidden", Labels.label(exe: "/x/npm", comm: "npm", args: ["npm", "https://u:p@h"]), "npm")

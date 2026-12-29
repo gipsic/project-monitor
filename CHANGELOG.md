@@ -2,6 +2,7 @@
 
 ## 1.8
 
+- Live Claude limits, asked from Claude Code when it is installed and signed in (`claude auth login`)
 - The pace line and reset times on Claude limits no longer need claude-usage
 - Each limit says where its window is now, such as "day 3 of 7"
 

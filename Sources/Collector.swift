@@ -405,6 +405,7 @@ final class Collector {
             guard let p = procs[pid], depth < 40 else { return 0 }
             let above = p.ppid > 1 ? agentRoot(p.ppid, depth + 1) : 0
             var r = above
+            if p.ppid == getpid() { roots[pid] = 0; return 0 }      // this app asking Claude Code for the limits
             if let kind = Labels.agent(exe: p.exe, args: p.args) {
                 // A launcher and its worker, or a subagent, belong to the agent that started them.
                 let same = procs[above].flatMap { Labels.agent(exe: $0.exe, args: $0.args) } == kind

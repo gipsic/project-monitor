@@ -54,6 +54,8 @@ final class UsageStore: ObservableObject {
 
     @Published private(set) var report: UsageReport?
     @Published private(set) var limits: [ClaudeLimit] = []
+    @Published private(set) var live = false           // `limits` come from Claude Code
+    @Published private(set) var signedOut = false      // Claude Code is installed, without a subscription sign-in
     @Published private(set) var progress: Double?      // only during a long first read
     @Published var hours: Int { didSet { UserDefaults.standard.set(hours, forKey: "usageHours"); refresh(scan: false) } }
 
@@ -66,6 +68,10 @@ final class UsageStore: ObservableObject {
     private let home: String
     private let queue = DispatchQueue(label: "usage", qos: .utility)
     private var timer: DispatchSourceTimer?
+    private let liveQueue = DispatchQueue(label: "claude.code", qos: .utility)
+    private var panelOpen = false                              // main thread
+    private var askedAt = Date.distantPast                     // liveQueue
+    private var answer: (at: Date, limits: [ClaudeCode.Limit])?     // queue
     private var log: UsageLog?
     private lazy var finder = ProjectFinder(home: home)
     private var wanted = 24         // the period, for use on `queue`
@@ -81,7 +87,10 @@ final class UsageStore: ObservableObject {
     func start() {
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 1, repeating: 60, leeway: .seconds(5))
-        t.setEventHandler { [weak self] in self?.update(scan: true) }
+        t.setEventHandler { [weak self] in
+            self?.update(scan: true)
+            DispatchQueue.main.async { if self?.panelOpen == true { self?.askClaude() } }
+        }
         t.resume()
         timer = t
         wanted = hours
@@ -92,8 +101,25 @@ final class UsageStore: ObservableObject {
         queue.async { [weak self] in self?.wanted = h; self?.update(scan: scan) }
     }
 
+    /// Asking takes a few seconds of CPU time, so it only happens while the panel is open.
+    func panel(open: Bool) {
+        panelOpen = open
+        if open { refresh(scan: true); askClaude() }
+    }
+
+    private func askClaude() { liveQueue.async { [weak self] in self?.askNow() } }
+
+    private func askNow() {
+        guard askedAt.timeIntervalSinceNow < -55, let path = ClaudeCode.find(home: home) else { return }
+        askedAt = Date()
+        let a = ClaudeCode.ask(path, folder: (database as NSString).deletingLastPathComponent)
+        DispatchQueue.main.async { self.signedOut = a == .signedOut }
+        guard case .limits(let l) = a else { return }
+        queue.async { self.answer = (Date(), l); self.update(scan: false) }
+    }
+
     /// For the command line snapshot.
-    func updateNow() { let h = hours; queue.sync { wanted = h; update(scan: true) } }
+    func updateNow() { let h = hours; liveQueue.sync { askNow() }; queue.sync { wanted = h; update(scan: true) } }
 
     func preview(_ r: UsageReport, _ l: [ClaudeLimit]) { report = r; limits = l }
 
@@ -114,11 +140,13 @@ final class UsageStore: ObservableObject {
         let r = UsageReport(log.rows(since: Date().addingTimeInterval(-Double(h) * 3600)), project: { [finder] f in
             finder.project(in: f)?.0.name ?? (f.isEmpty ? L("ไม่ทราบโปรเจกต์", "Unknown project") : (f as NSString).lastPathComponent)
         }, title: { desktop[$0] ?? titles[$0] })
-        let l = Self.desktopLimits("\(home)/Library/Application Support/Claude/plan-usage-history.json", session: log.sessionEnd(),
+        let now = answer.flatMap { ClaudeCode.shown($0.limits, at: $0.at) }
+        let l = now ?? Self.desktopLimits("\(home)/Library/Application Support/Claude/plan-usage-history.json", session: log.sessionEnd(),
                                    weekly: UserDefaults.standard.object(forKey: Self.weeklyKey).flatMap { $0 as? Int }.flatMap { Self.nextWeekly($0) })
         DispatchQueue.main.async {
             if self.hours == h || self.report == nil { self.report = r }
             self.limits = l
+            self.live = now != nil
             self.progress = nil
         }
     }
