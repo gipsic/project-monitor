@@ -7,6 +7,7 @@ struct AgentView: View {
     @AppStorage("usageGrouping") private var grouping = 0
     @State private var open: Set<String>
     @State private var all = false
+    @State private var settingReset = false
 
     init(snap: Snapshot, usage: UsageStore, open: Set<String> = []) {
         self.snap = snap
@@ -67,13 +68,13 @@ struct AgentView: View {
                         Text(l.label)
                         Spacer()
                         Text(note(l)).font(.caption).foregroundStyle(.secondary)
-                        Text("\(Int(l.used.rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+                        Text(l.known ? "\(Int(l.used.rounded()))%" : "?").monospacedDigit().frame(width: 44, alignment: .trailing)
                     }
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(.quaternary).frame(height: 5)
                             Capsule().fill(l.used >= 90 ? .red : l.runsOutAt != nil || l.used >= 75 ? .orange : Color.accentColor)
-                                .frame(width: max(4, g.size.width * min(1, l.used / 100)), height: 5)
+                                .frame(width: max(4, g.size.width * min(1, l.used / 100)), height: 5).opacity(l.known ? 1 : 0)
                             if let pace = l.pace {
                                 // Where the window is now. The outline keeps it visible on the filled part.
                                 RoundedRectangle(cornerRadius: 1).fill(.primary).frame(width: 2, height: 13)
@@ -82,20 +83,35 @@ struct AgentView: View {
                             }
                         }.frame(height: g.size.height)
                     }.frame(height: 13)
-                    if let pace = l.pace, let lead = l.lead, !l.stale {
+                    if l.pace != nil, !l.stale {
                         HStack(spacing: 6) {
-                            Text(paceText(lead)).foregroundStyle(lead > 0 ? .orange : lead < 0 ? .green : .secondary)
-                            Text(L("ใช้ \(Int(l.used.rounded()))% เวลาผ่านไป \(Int(pace.rounded()))%",
-                                   "\(Int(l.used.rounded()))% used, \(Int(pace.rounded()))% of the time passed")).foregroundStyle(.secondary)
+                            if let p = l.position() { Text(p).foregroundStyle(.secondary) }
+                            if let lead = l.lead { Text(paceText(lead)).foregroundStyle(lead > 0 ? .orange : lead < 0 ? .green : .secondary) }
+                            Spacer()
+                            Text(measured(l)).foregroundStyle(.secondary)
                         }.font(.caption).monospacedDigit()
                     }
                 }.padding(.vertical, 4)
             }
             if !snap.claudeUsageRunning {
                 HStack(spacing: 4) {
-                    Text(L("จาก Claude desktop app เวลา reset และ Pace ต้องใช้", "From the Claude desktop app. Reset times and pace need"))
-                    Button("claude-usage") { NSWorkspace.shared.open(URL(string: "https://github.com/gipsic/claude-usage")!) }.buttonStyle(.link)
+                    Text(L("% จาก Claude desktop app", "Shares come from the Claude desktop app"))
+                    Spacer()
+                    Button(usage.weekly == nil ? L("ตั้งเวลา reset รายสัปดาห์", "Set the weekly reset") : L("แก้เวลา reset รายสัปดาห์", "Change the weekly reset")) { settingReset.toggle() }
+                        .buttonStyle(.link)
                 }.font(.caption).foregroundStyle(.secondary)
+                if settingReset {
+                    HStack {
+                        Picker(L("วัน", "Day"), selection: Binding(get: { (usage.weekly ?? 0) / 1440 }, set: { usage.weekly = $0 * 1440 + (usage.weekly ?? 0) % 1440 })) {
+                            ForEach(0..<7, id: \.self) { Text(weekdays[$0]).tag($0) }
+                        }
+                        DatePicker(L("เวลา", "Time"), selection: Binding(
+                            get: { Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double((usage.weekly ?? 0) % 1440) * 60) },
+                            set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                                   usage.weekly = (usage.weekly ?? 0) / 1440 * 1440 + (c.hour ?? 0) * 60 + (c.minute ?? 0) }), displayedComponents: .hourAndMinute)
+                    }.labelsHidden().controlSize(.small)
+                    Text(L("ดูวันและเวลาได้ที่ Settings > Usage ใน Claude", "Claude shows the day and time in Settings > Usage")).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -106,13 +122,24 @@ struct AgentView: View {
     }
 
     private func note(_ l: ClaudeLimit) -> String {
-        if let at = l.asOf {
-            let m = max(0, Int(-at.timeIntervalSinceNow / 60))
-            return m < 60 ? L("เมื่อ \(m) นาทีก่อน", "\(m) min ago") : L("เมื่อ \(m / 60) ชม. ก่อน", "\(m / 60) h ago")
-        }
+        if l.pace == nil, l.asOf != nil { return measured(l) }
         if l.stale { return L("ข้อมูลเก่า", "Out of date") }
         if let out = l.runsOutAt, out > Date() { return L("จะเต็มใน \(left(out))", "Full in \(left(out))") }
-        return l.resetsAt.map { L("reset ใน \(left($0))", "Resets in \(left($0))") } ?? ""
+        let about = l.estimated ? "~" : ""
+        return l.resetsAt.map { L("reset ใน \(about)\(left($0))", "Resets in \(about)\(left($0))") } ?? ""
+    }
+
+    private var weekdays: [String] {
+        L("th", "en") == "th" ? ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"]
+            : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    }
+
+    /// When the share was measured, if that is not now.
+    private func measured(_ l: ClaudeLimit) -> String {
+        guard l.known else { return L("ยังไม่มีค่า % ของรอบนี้", "No share for this window yet") }
+        guard let at = l.asOf else { return "" }
+        let m = max(0, Int(-at.timeIntervalSinceNow / 60))
+        return m < 60 ? L("วัดเมื่อ \(m) นาทีก่อน", "Measured \(m) min ago") : L("วัดเมื่อ \(m / 60) ชม. ก่อน", "Measured \(m / 60) h ago")
     }
 
     private func left(_ d: Date) -> String {

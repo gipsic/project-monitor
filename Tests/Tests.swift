@@ -169,6 +169,24 @@ func check<T: Equatable>(_ what: String, _ got: T, _ want: T) {
         func limits(_ hours: Double) -> [Double] { UsageStore.desktopLimits("\(home)/plan.json", now: Date(timeIntervalSince1970: 2000 + hours * 3600)).map { $0.used } }
         check("latest limits", limits(1), [30, 40])
         check("5-hour limit too old to show", limits(6), [40])
+        let w = Date(timeIntervalSince1970: 2000 + 3600)       // both measured at 2000, one hour ago
+        let paced = UsageStore.desktopLimits("\(home)/plan.json", session: w.addingTimeInterval(3 * 3600), weekly: w.addingTimeInterval(84 * 3600), now: w)
+        check("time passed", paced.map { $0.pace }, [40, 50])
+        check("an older share is compared with the pace at that time", paced.map { $0.lead }, [10, -9])
+        check("position in the window", paced.map { $0.position(w) }, ["Now: 2 h 0 min of 5 h", "Now: day 4 of 7"])
+        let fresh = UsageStore.desktopLimits("\(home)/plan.json", session: w.addingTimeInterval(4.5 * 3600), now: w)
+        check("share from an earlier window is not shown", fresh.map { $0.known }, [false, true])
+        check("window without a share has no lead", fresh[0].lead, nil)
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        check("next weekly reset", UsageStore.nextWeekly(8 * 60, now: Date(timeIntervalSince1970: 0), calendar: utc), Date(timeIntervalSince1970: 3 * 86400 + 8 * 3600))
+        // Windows: first use 6 h ago, then the first use after its end
+        try dir("w/p")
+        try ([6.0, 3, 0.5].enumerated().map { reply("w\($0.offset)", folder: web, ago: $0.element * 3600) }.joined()).write(toFile: "\(home)/w/p/a.jsonl", atomically: false, encoding: .utf8)
+        let wlog = UsageLog(database: "\(home)/w/u.sqlite", transcripts: "\(home)/w")!
+        wlog.scan()
+        let began = ((Date().timeIntervalSince1970 - 1800) / 600).rounded(.down) * 600
+        check("5-hour window", wlog.sessionEnd().map { abs($0.timeIntervalSince1970 - began - 5 * 3600) <= 600 }, true)
+        check("no window after 5 hours without use", wlog.sessionEnd(now: Date().addingTimeInterval(6 * 3600)), nil)
         check("no limit file", UsageStore.desktopLimits("\(home)/nope.json").count, 0)
 
         // Labels never show secrets

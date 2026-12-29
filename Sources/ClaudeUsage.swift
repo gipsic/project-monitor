@@ -10,8 +10,25 @@ struct ClaudeLimit: Identifiable, Equatable {
     var pace: Double? = nil   // percent of the window that has passed
     var asOf: Date? = nil     // when `used` was measured, if that is not now
 
+    var paceThen: Double? = nil   // `pace` at `asOf`
+    var known = true          // false: the window is known, but not how much of it is used
+    var estimated = false     // the window is worked out from the first reply in it
+
     /// Points used ahead of (positive) or behind (negative) an even spend over the window.
-    var lead: Int? { pace.map { Int((used - $0).rounded()) } }
+    /// An older measurement is compared with the pace at that time.
+    var lead: Int? { known ? (paceThen ?? pace).map { Int((used - $0).rounded()) } : nil }
+
+    /// "5 min of 5 h" or "day 3 of 7": where the window is now.
+    func position(_ now: Date = Date()) -> String? {
+        guard let end = resetsAt, let pace, pace < 100, end > now else { return nil }
+        let hours = (end.timeIntervalSince(now) / (1 - pace / 100) / 3600).rounded(), passed = hours * 3600 - end.timeIntervalSince(now)
+        if hours >= 48 {
+            let days = Int((hours / 24).rounded()), day = min(days, max(0, Int(passed / 86400)) + 1)
+            return L("ตอนนี้: วันที่ \(day) จาก \(days)", "Now: day \(day) of \(days)")
+        }
+        let m = max(0, Int(passed / 60)), h = Int(hours)
+        return L("ตอนนี้: \(m < 60 ? "\(m) นาที" : "\(m / 60) ชม. \(m % 60) นาที") จาก \(h) ชม.", "Now: \(m < 60 ? "\(m) min" : "\(m / 60) h \(m % 60) min") of \(h) h")
+    }
 }
 
 /// Reads limits with their reset times from claude-usage (https://github.com/gipsic/claude-usage), when it is running on this Mac.

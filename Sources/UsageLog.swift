@@ -141,6 +141,17 @@ final class UsageLog {
         return out
     }
 
+    /// The end of the 5-hour window that is running now. A window starts with the first use after the one
+    /// before it ended, rounded down to 10 minutes. Use outside Claude Code on this Mac is not seen here.
+    func sessionEnd(now: Date = Date()) -> Date? {
+        var end = 0.0
+        query("SELECT at FROM events WHERE at <= \(now.timeIntervalSince1970) ORDER BY at") {
+            let at = sqlite3_column_double($0, 0)
+            if at >= end { end = (at / 600).rounded(.down) * 600 + 5 * 3600 }
+        }
+        return end > now.timeIntervalSince1970 ? Date(timeIntervalSince1970: end) : nil
+    }
+
     func titles() -> [String: String] {
         var out: [String: String] = [:]
         query("SELECT session, title FROM titles") { out[Self.text($0, 0)] = Self.text($0, 1) }

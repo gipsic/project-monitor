@@ -57,6 +57,12 @@ final class UsageStore: ObservableObject {
     @Published private(set) var progress: Double?      // only during a long first read
     @Published var hours: Int { didSet { UserDefaults.standard.set(hours, forKey: "usageHours"); refresh(scan: false) } }
 
+    /// When the weekly limit resets, in minutes after Sunday 00:00. nil until the user sets it.
+    static let weeklyKey = "weeklyReset"
+    @Published var weekly: Int? = UserDefaults.standard.object(forKey: weeklyKey) as? Int {
+        didSet { UserDefaults.standard.set(weekly, forKey: Self.weeklyKey); refresh(scan: false) }
+    }
+
     private let home: String
     private let queue = DispatchQueue(label: "usage", qos: .utility)
     private var timer: DispatchSourceTimer?
@@ -108,7 +114,8 @@ final class UsageStore: ObservableObject {
         let r = UsageReport(log.rows(since: Date().addingTimeInterval(-Double(h) * 3600)), project: { [finder] f in
             finder.project(in: f)?.0.name ?? (f.isEmpty ? L("ไม่ทราบโปรเจกต์", "Unknown project") : (f as NSString).lastPathComponent)
         }, title: { desktop[$0] ?? titles[$0] })
-        let l = Self.desktopLimits("\(home)/Library/Application Support/Claude/plan-usage-history.json")
+        let l = Self.desktopLimits("\(home)/Library/Application Support/Claude/plan-usage-history.json", session: log.sessionEnd(),
+                                   weekly: UserDefaults.standard.object(forKey: Self.weeklyKey).flatMap { $0 as? Int }.flatMap { Self.nextWeekly($0) })
         DispatchQueue.main.async {
             if self.hours == h || self.report == nil { self.report = r }
             self.limits = l
@@ -131,16 +138,25 @@ final class UsageStore: ObservableObject {
         return out
     }
 
-    /// The Claude desktop app stores the share of each limit from time to time. It does not store reset times.
-    static func desktopLimits(_ file: String, now: Date = Date()) -> [ClaudeLimit] {
+    /// The next weekly reset, from minutes after Sunday 00:00.
+    static func nextWeekly(_ minutes: Int, now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        calendar.nextDate(after: now, matching: DateComponents(hour: minutes / 60 % 24, minute: minutes % 60, weekday: minutes / 1440 + 1), matchingPolicy: .nextTime)
+    }
+
+    /// The Claude desktop app stores the share of each limit from time to time, without reset times. Those
+    /// come from `session` and `weekly`, the ends of the windows that are running now.
+    static func desktopLimits(_ file: String, session: Date? = nil, weekly: Date? = nil, now: Date = Date()) -> [ClaudeLimit] {
         struct File: Decodable { struct Sample: Decodable { let t: Double; let u: [String: Double] }; let samples: [Sample] }
-        guard let d = FileManager.default.contents(atPath: file), let f = try? JSONDecoder().decode(File.self, from: d),
-              let s = f.samples.max(by: { $0.t < $1.t }) else { return [] }
-        let at = Date(timeIntervalSince1970: s.t / 1000), age = now.timeIntervalSince(at)
-        // Older than the window itself: the limit has been reset since.
-        return [("fh", L("Session 5 ชั่วโมง", "5-hour session"), 5.0), ("sd", L("รายสัปดาห์", "Weekly"), 168.0)].compactMap { key, label, hours in
-            guard let used = s.u[key], age < hours * 3600 else { return nil }
-            return ClaudeLimit(id: "desktop/\(key)", label: label, used: used, resetsAt: nil, runsOutAt: nil, stale: false, asOf: at)
+        let sample = FileManager.default.contents(atPath: file).flatMap { try? JSONDecoder().decode(File.self, from: $0) }?.samples.max { $0.t < $1.t }
+        let at = sample.map { Date(timeIntervalSince1970: $0.t / 1000) }
+        return [("fh", L("Session 5 ชั่วโมง", "5-hour session"), 5.0, session), ("sd", L("รายสัปดาห์", "Weekly"), 168.0, weekly)].compactMap { key, label, hours, end in
+            let span = hours * 3600, start = end?.addingTimeInterval(-span) ?? now.addingTimeInterval(-span)
+            func passed(_ d: Date) -> Double? { end == nil ? nil : min(100, max(0, d.timeIntervalSince(start) / span * 100)) }
+            // A share from before the window started says nothing about this window.
+            let used = at.flatMap { $0 > start ? sample?.u[key] : nil }
+            guard used != nil || end != nil else { return nil }
+            return ClaudeLimit(id: "desktop/\(key)", label: label, used: used ?? 0, resetsAt: end, runsOutAt: nil, stale: false, pace: passed(now),
+                               asOf: used == nil ? nil : at, paceThen: used == nil ? nil : at.flatMap(passed), known: used != nil, estimated: key == "fh")
         }
     }
 }

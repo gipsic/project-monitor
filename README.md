@@ -33,10 +33,11 @@ session or model. Click a row to see what is inside it. The numbers come from th
 [API prices](https://platform.claude.com/docs/en/about-claude/pricing), not what a subscription bills. A
 model without a known price is marked with `*` and counted as zero.
 
-**Claude limits** come from the Claude desktop app, which stores them from time to time. For live numbers,
-reset times and pace, run [claude-usage](https://github.com/gipsic/claude-usage) on the same Mac. The line
-on each bar then marks how much of the window has passed: when the bar is past the line, you are using the
-limit faster than an even pace. If you changed the port of claude-usage:
+**Claude limits** come from the Claude desktop app, which stores them from time to time. The line on
+each bar marks how much of the window has passed: when the bar is past the line, you are using the limit
+faster than an even pace. The 5-hour window is worked out from when you used Claude Code, so it can be off if
+you also use Claude elsewhere. For the weekly line, set your weekly reset once, below the bars. For live
+numbers, run [claude-usage](https://github.com/gipsic/claude-usage) on the same Mac. If you changed the port of claude-usage:
 
     defaults write com.gipsic.project-monitor claudeUsagePort 4778
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8
+
+- The pace line and reset times on Claude limits no longer need claude-usage
+- Each limit says where its window is now, such as "day 3 of 7"
+
 ## 1.7
 
 - Claude usage is built in: it is read from Claude Code's own session files and no longer needs claude-usage
